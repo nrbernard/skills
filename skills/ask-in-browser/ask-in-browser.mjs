@@ -13,6 +13,8 @@ const [port = "4517"] = process.argv.slice(2);
  * @property {string} [group]
  * @property {string} [body]
  * @property {string} [why]
+ * @property {{ who: string, pick: string | string[], why?: string }[]} [panel]
+ *   What each fresh reviewer picked, without seeing `rec` or `why`.
  */
 /** @type {{ title: string, facts?: string[], questions: Question[] }} */
 const input = JSON.parse(readFileSync(0, "utf8"));
@@ -44,6 +46,11 @@ const round = {
       return { key, label: `<b>${key}.</b> ${md(o)}` };
     }),
     why: q.why && md(q.why),
+    panel: q.panel?.map((p) => ({
+      who: md(p.who),
+      pick: /** @type {string[]} */ ([]).concat(p.pick),
+      why: p.why && md(p.why),
+    })),
   })),
 };
 
@@ -72,6 +79,9 @@ const page = `<!doctype html>
   label.opt:has(input:checked) { border-color: var(--acc); background: var(--accbg); }
   label.opt input { margin-top: 0.3rem; accent-color: var(--acc); }
   .rec { display: inline-block; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--acc); border: 1px solid var(--acc); border-radius: 4px; padding: 0 0.35rem; margin-left: 0.4rem; vertical-align: 1px; }
+  .pick { display: inline-block; font-size: 0.7rem; color: var(--mute); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.35rem; margin-left: 0.4rem; vertical-align: 1px; }
+  .panel { font-size: 0.85rem; color: var(--mute); margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; }
+  .panel li { margin: 0.2rem 0; }
   .why { font-size: 0.9rem; margin: 0.6rem 0; padding-left: 0.75rem; border-left: 3px solid var(--acc); }
   textarea { width: 100%; min-height: 2.4rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; font: inherit; font-size: 0.9rem; background: transparent; color: inherit; resize: vertical; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 0.8rem 1.25rem; display: flex; gap: 0.75rem; justify-content: center; align-items: center; }
@@ -107,10 +117,13 @@ for (const q of round.questions) {
   for (const o of q.options) {
     const label = el("label", { className: "opt" });
     const input = el("input", { type: q.multi ? "checkbox" : "radio", name: q.id, value: o.key, checked: rec.includes(o.key) });
-    label.append(input, el("div", {}, o.label + (rec.includes(o.key) ? '<span class="rec">Recommended</span>' : "")));
+    const pickedBy = (q.panel ?? []).filter((p) => p.pick.includes(o.key)).map((p) => p.who);
+    const tags = (rec.includes(o.key) ? '<span class="rec">Recommended</span>' : "") + (pickedBy.length ? '<span class="pick">' + pickedBy.join(", ") + "</span>" : "");
+    label.append(input, el("div", {}, o.label + tags));
     fs.append(label);
   }
   if (q.why) fs.append(el("p", { className: "why" }, q.why));
+  if (q.panel?.length) fs.append(el("ul", { className: "panel" }, q.panel.map((p) => "<li><b>" + p.who + "</b> picked " + (p.pick.join(", ") || "none") + (p.why ? ". " + p.why : "") + "</li>").join("")));
   fs.append(el("textarea", { name: q.id + "-note", placeholder: "Notes, or a different answer (optional)" }));
   form.append(fs);
 }
